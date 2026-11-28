@@ -244,7 +244,7 @@ var TPL = {
       ['countdown', 'Countdown timer', 'Days / hours / minutes until the event', true],
       ['calendar', 'Add to calendar button', 'Guest saves the date to their phone', true],
       ['music', 'Background music', 'Starts when the invitation opens', false],
-      ['rsvp', 'RSVP on WhatsApp', 'Guests confirm attendance to your WhatsApp', true],
+      ['rsvp', 'RSVP on WhatsApp', 'Off by default. Turn on only if the couple asks for attendance confirmation.', false],
       ['guestbook', 'Wishes book', 'Guests write a wish and it shows on the page right away. No WhatsApp. Needs MINOVA Cloud (Export → Owner admin panel); the couple can hide any wish.', true],
       ['twoKinds', 'Church + hall / church-only invitations', 'Two kinds of guest links. Church-only guests never see the hall. Make the links in Export.', false],
       ['dress', 'Dress code', '', false],
@@ -492,7 +492,7 @@ var TPL_HEIRLOOM = {
       ['gallery', 'Photo gallery', 'With full-screen viewer', false],
       ['calendar', 'Date card & calendar', 'Month calendar with the day circled + Add to calendar', true],
       ['countdown', 'Flip countdown', '', true],
-      ['rsvp', 'RSVP on WhatsApp', '', true],
+      ['rsvp', 'RSVP on WhatsApp', 'Off by default. Turn on only if the couple asks for attendance confirmation.', false],
       ['guestbook', 'Wishes book', 'Guests write a wish and it shows on the page right away. No WhatsApp. Needs MINOVA Cloud (Export → Owner admin panel); the couple can hide any wish.', true],
       ['twoKinds', 'Church + hall / church-only invitations', 'Two kinds of guest links. Church-only guests never see the hall. Make the links in Export.', false],
       ['flowers', 'Peony bouquets', '', true],
@@ -945,7 +945,7 @@ function build(p, opt) {
   var cfg = { id: p.siteId, lang: p.lang, defaultLang: p.defaultLang, credit: p.credit, features: p.features, data: data, preview: !!opt.preview, showroom: !!opt.showroom, skipIntro: !!opt.preview && !opt.showroom && !S.replay, as: opt.preview && !opt.showroom ? S.as || 'full' : '' };
   var api = !opt.preview && cloudUrl(p), hasAdm = !!(api && TPL[p.tpl].admin);
   if (api) cfg.api = api;
-  if (hasAdm) cfg.adm = { kinds: TPL[p.tpl].kinds || [], fields: admFields(TPL[p.tpl].fields) };
+  if (hasAdm) cfg.adm = { kinds: (TPL[p.tpl].kinds || []).filter(function (k) { return k === 'rsvp' ? p.features.rsvp !== false : k === 'wish' ? p.features.guestbook !== false : true; }), fields: admFields(TPL[p.tpl].fields) };
   var l = p.lang === 'both' ? p.defaultLang : p.lang, title = esc(siteTitle(p)), desc = esc(siteDesc(p)), su = !opt.preview && shareUrl(p);
   var meta = (desc ? '<meta name="description" content="' + desc + '">\n<meta property="og:description" content="' + desc + '">\n' : '') + '<meta property="og:type" content="website">\n' +
     (su ? '<meta property="og:url" content="' + esc(su) + '">\n<meta property="og:image" content="' + esc(su) + 'share.jpg">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n' : '');
@@ -1054,6 +1054,8 @@ function newProject(tpl, sr) {
   S.show = null; DB.put(p).then(function () { openProject(p); });
 }
 function openProject(p) {
+  /* Nov 2026: invitations no longer ask guests to confirm attendance unless switched on again — one-time switch-off for older projects */
+  if (isInvite(p.tpl) && p.features && !p.rsvpOff) { p.features.rsvp = false; p.rsvpOff = 1; DB.put(p); }
   S.p = p; S.view = 'editor'; S.open = {}; S.acc = { setup: true }; S.mtab = 'edit'; S.replay = false;
   navPush('editor'); render();
 }
@@ -1350,7 +1352,7 @@ function cloudBox() {
   var c = S.p.cloud || {}, url = cloudUrl(S.p), site = (S.p.url || '').replace(/\/+$/, ''), adm = T0.admin;
   var step = function (n, done, title, body) { return '<div class="cs' + (done ? ' ok' : '') + '"><b><i>' + (done ? '✓' : n) + '</i>' + title + '</b>' + body + '</div>'; };
   return '<div class="box-s cloud"><h4>🔐 ' + (adm ? 'Owner admin panel (MINOVA Cloud)' : 'Cloud backup (MINOVA Cloud)') + '</h4>' +
-    '<p>' + (adm ? (isInvite(S.p.tpl) ? 'The couple sees every RSVP and wish, hides any wish and edits the invitation texts from their own admin page. It also powers the live wishes book.' : 'The owner edits products, prices, photos and texts, and receives orders, from their own admin page.') + ' Their data lives in <b>their</b> Google account. Free.' : 'The app backs up to the owner\'s Google Drive every day, so a lost or broken device never loses their data.') + ' One-time setup, about 5 minutes:</p>' +
+    '<p>' + (adm ? (isInvite(S.p.tpl) ? (feat('rsvp') ? 'The couple sees every RSVP and wish, hides any wish' : 'The couple sees every wish, hides any wish') + ' and edits the invitation texts from their own admin page. It also powers the live wishes book.' : 'The owner edits products, prices, photos and texts, and receives orders, from their own admin page.') + ' Their data lives in <b>their</b> Google account. Free.' : 'The app backs up to the owner\'s Google Drive every day, so a lost or broken device never loses their data.') + ' One-time setup, about 5 minutes:</p>' +
     step(1, !!c.hash, 'Choose the owner\'s starting password', '<div class="row2"><input class="ip" id="cl-pass" value="' + esc(c.pass || '') + '" placeholder="at least 8 characters"><button class="s-btn sm" onclick="cloudGen()">🎲 Generate</button><button class="s-btn sm p" onclick="cloudPass()">Save</button></div><div class="hint">The owner can change it later from their admin Settings.</div>') +
     step(2, !!url, 'Create the free backend in the OWNER\'s Google account', '<ol><li>On a computer, sign in to Google <b>with the owner\'s account</b> (so the data belongs to them).</li><li>Open <b>sheets.new</b> → name the sheet e.g. "' + esc(siteTitle(S.p)) + ' — website".</li><li>Menu: Extensions → <b>Apps Script</b>. Delete what\'s there, paste the script, click 💾 Save.</li><li><b>Deploy → New deployment</b> → ⚙ select type <b>Web app</b> → Execute as: <b>Me</b> → Who has access: <b>Anyone</b> → Deploy.</li><li>Click <b>Authorize access</b> → choose the account → "Google hasn\'t verified this app" → <b>Advanced → Go to … (unsafe)</b> → Allow. (Normal for your own script.)</li><li>Copy the <b>Web app URL</b> (ends with /exec) and paste it below.</li></ol>' +
       '<button class="s-btn sm" ' + (c.hash ? '' : 'disabled title="Save a password first"') + ' onclick="cloudScript()">📋 Copy backend script</button>' +
